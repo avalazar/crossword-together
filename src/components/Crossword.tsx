@@ -1,0 +1,547 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Direction, Puzzle } from "@/lib/crossword/types";
+import {
+  buildIndex,
+  clueOf,
+  directionFor,
+  firstOpenCell,
+  hasDir,
+  isBlack,
+  moveClue,
+  nextCellInLine,
+  nextEmptyInWord,
+  retreatInWord,
+  wordCells,
+} from "@/lib/crossword/engine";
+import { colorFor, type PlayerPresence } from "@/lib/crossword/players";
+import styles from "./Crossword.module.css";
+
+export interface CrosswordProps {
+  puzzle: Puzzle;
+  /** All players present (including the local one). Defaults to a single local player. */
+  players?: PlayerPresence[];
+  localPlayerId?: string;
+  /** Shared fill, cell index -> letter. When omitted, state is kept locally. */
+  fill?: Record<number, string>;
+  onCellInput?: (cell: number, value: string) => void;
+  onPresence?: (cell: number, dir: Direction) => void;
+}
+
+function fmt(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export default function Crossword({
+  puzzle,
+  players: playersProp,
+  localPlayerId = "local",
+  fill: fillProp,
+  onCellInput,
+  onPresence,
+}: CrosswordProps) {
+  const idx = useMemo(() => buildIndex(puzzle), [puzzle]);
+
+  // Fill: controlled via props when provided, else local.
+  const [fillLocal, setFillLocal] = useState<Record<number, string>>({});
+  const fill = fillProp ?? fillLocal;
+
+  const setCellValue = useCallback(
+    (cell: number, value: string) => {
+      if (onCellInput) onCellInput(cell, value);
+      else
+        setFillLocal((f) => {
+          const next = { ...f };
+          if (value) next[cell] = value;
+          else delete next[cell];
+          return next;
+        });
+    },
+    [onCellInput],
+  );
+
+  // Cursor + direction (local navigation state).
+  const [cell, setCell] = useState<number>(() => firstOpenCell(idx));
+  const [dir, setDir] = useState<Direction>(() =>
+    directionFor(idx, firstOpenCell(idx), "across"),
+  );
+
+  // Note: this component is remounted via `key={puzzle.id}` when the puzzle
+  // changes, so all state resets naturally through the initializers above.
+
+  useEffect(() => {
+    onPresence?.(cell, dir);
+  }, [cell, dir, onPresence]);
+
+  // Players for rendering (local-only fallback).
+  const players: PlayerPresence[] = useMemo(() => {
+    if (playersProp && playersProp.length) return playersProp;
+    return [{ id: localPlayerId, name: "You", colorIndex: 0, cell, dir }];
+  }, [playersProp, localPlayerId, cell, dir]);
+
+  const localColor = colorFor(
+    players.find((p) => p.id === localPlayerId)?.colorIndex ?? 0,
+  );
+
+  // Check / reveal state.
+  const [wrong, setWrong] = useState<Set<number>>(new Set());
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
+
+  // Timer.
+  const [seconds, setSeconds] = useState(0);
+  const [running, setRunning] = useState(false);
+
+  const isSolved = useMemo(() => {
+    for (let i = 0; i < puzzle.grid.length; i++) {
+      const sol = puzzle.grid[i].solution;
+      if (sol === null) continue;
+      if ((fill[i] ?? "") !== sol) return false;
+    }
+    return true;
+  }, [fill, puzzle]);
+
+  // The clock ticks only while started and unsolved; finishing freezes it.
+  const timerActive = running && !isSolved;
+  useEffect(() => {
+    if (!timerActive) return;
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [timerActive]);
+
+  const ensureRunning = useCallback(() => {
+    setRunning(true);
+  }, []);
+
+  // --- Navigation / input handlers ---
+
+  const selectCell = useCallback(
+    (target: number, preferDir?: Direction) => {
+      if (isBlack(puzzle, target)) return;
+      setCell(target);
+      setDir((d) => directionFor(idx, target, preferDir ?? d));
+    },
+    [idx, puzzle],
+  );
+
+  const handleCellClick = useCallback(
+    (target: number) => {
+      if (isBlack(puzzle, target)) return;
+      if (target === cell) {
+        // toggle direction if the cell supports the other one
+        const other: Direction = dir === "across" ? "down" : "across";
+        if (hasDir(idx, target, other)) setDir(other);
+      } else {
+        selectCell(target);
+      }
+    },
+    [cell, dir, idx, puzzle, selectCell],
+  );
+
+  const clearWrongAt = useCallback((c: number) => {
+    setWrong((w) => {
+      if (!w.has(c)) return w;
+      const next = new Set(w);
+      next.delete(c);
+      return next;
+    });
+  }, []);
+
+  const typeLetter = useCallback(
+    (letter: string) => {
+      ensureRunning();
+      setCellValue(cell, letter.toUpperCase());
+      clearWrongAt(cell);
+      setCell((c) => nextEmptyInWord(idx, c, dir, fill));
+    },
+    [cell, dir, fill, idx, setCellValue, clearWrongAt, ensureRunning],
+  );
+
+  const backspace = useCallback(() => {
+    if (fill[cell]) {
+      setCellValue(cell, "");
+      clearWrongAt(cell);
+    } else {
+      const prev = retreatInWord(idx, cell, dir);
+      if (prev !== cell) {
+        setCellValue(prev, "");
+        clearWrongAt(prev);
+        setCell(prev);
+      }
+    }
+  }, [cell, dir, fill, idx, setCellValue, clearWrongAt]);
+
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const k = e.key;
+      if (/^[a-zA-Z]$/.test(k)) {
+        e.preventDefault();
+        typeLetter(k);
+      } else if (k === "Backspace") {
+        e.preventDefault();
+        backspace();
+      } else if (k === "Delete") {
+        e.preventDefault();
+        setCellValue(cell, "");
+        clearWrongAt(cell);
+      } else if (k === " ") {
+        e.preventDefault();
+        const other: Direction = dir === "across" ? "down" : "across";
+        if (hasDir(idx, cell, other)) setDir(other);
+      } else if (k === "ArrowLeft") {
+        e.preventDefault();
+        if (dir !== "across") setDir(directionFor(idx, cell, "across"));
+        else setCell(nextCellInLine(idx, cell, "across", -1));
+      } else if (k === "ArrowRight") {
+        e.preventDefault();
+        if (dir !== "across") setDir(directionFor(idx, cell, "across"));
+        else setCell(nextCellInLine(idx, cell, "across", 1));
+      } else if (k === "ArrowUp") {
+        e.preventDefault();
+        if (dir !== "down") setDir(directionFor(idx, cell, "down"));
+        else setCell(nextCellInLine(idx, cell, "down", -1));
+      } else if (k === "ArrowDown") {
+        e.preventDefault();
+        if (dir !== "down") setDir(directionFor(idx, cell, "down"));
+        else setCell(nextCellInLine(idx, cell, "down", 1));
+      } else if (k === "Tab" || k === "Enter") {
+        e.preventDefault();
+        const mv = moveClue(idx, cell, dir, e.shiftKey ? -1 : 1);
+        setCell(mv.cell);
+        setDir(mv.dir);
+      }
+    },
+    [backspace, cell, clearWrongAt, dir, idx, setCellValue, typeLetter],
+  );
+
+  // --- Check / reveal actions ---
+
+  const checkCells = useCallback(
+    (cells: number[]) => {
+      setWrong((w) => {
+        const next = new Set(w);
+        for (const c of cells) {
+          const v = fill[c];
+          if (v && v !== puzzle.grid[c].solution) next.add(c);
+        }
+        return next;
+      });
+    },
+    [fill, puzzle],
+  );
+
+  const revealCells = useCallback(
+    (cells: number[]) => {
+      for (const c of cells) {
+        const sol = puzzle.grid[c].solution;
+        if (sol) {
+          setCellValue(c, sol);
+          clearWrongAt(c);
+        }
+      }
+      setRevealed((r) => {
+        const next = new Set(r);
+        for (const c of cells) if (puzzle.grid[c].solution) next.add(c);
+        return next;
+      });
+    },
+    [puzzle, setCellValue, clearWrongAt],
+  );
+
+  const allOpenCells = useMemo(
+    () =>
+      puzzle.grid.map((_, i) => i).filter((i) => !isBlack(puzzle, i)),
+    [puzzle],
+  );
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node))
+        setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
+  // --- Derived render data ---
+
+  const currentWord = useMemo(
+    () => new Set(wordCells(idx, cell, dir)),
+    [idx, cell, dir],
+  );
+  const currentClue = clueOf(idx, cell, dir);
+
+  // Map each cell -> highlight contributions from players.
+  const across = puzzle.clues.filter((c) => c.direction === "across");
+  const down = puzzle.clues.filter((c) => c.direction === "down");
+
+  const boardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    boardRef.current?.focus();
+  }, []);
+
+  return (
+    <div className={styles.wrap}>
+      <div className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1>{puzzle.title || "USA Today Crossword"}</h1>
+          <div className={styles.meta}>
+            {puzzle.author} · {puzzle.date}
+          </div>
+        </div>
+        <div className={styles.tools}>
+          <div className={styles.players}>
+            {players.map((p) => {
+              const c = colorFor(p.colorIndex);
+              return (
+                <span
+                  key={p.id}
+                  className={styles.chip}
+                  style={{ background: c.accent }}
+                >
+                  {p.name}
+                </span>
+              );
+            })}
+          </div>
+          <div
+            className={styles.timer}
+            onClick={() => setRunning((r) => !r)}
+            title={running ? "Pause" : "Start"}
+            role="button"
+          >
+            {fmt(seconds)}
+          </div>
+          <div className={styles.menuWrap} ref={menuRef}>
+            <button
+              className={styles.btn}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              Check ▾
+            </button>
+            {menuOpen && (
+              <div className={styles.menu}>
+                <button
+                  onClick={() => {
+                    checkCells([cell]);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Check square
+                </button>
+                <button
+                  onClick={() => {
+                    checkCells([...currentWord]);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Check word
+                </button>
+                <button
+                  onClick={() => {
+                    checkCells(allOpenCells);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Check puzzle
+                </button>
+                <div className={styles.menuSep} />
+                <button
+                  onClick={() => {
+                    revealCells([cell]);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Reveal square
+                </button>
+                <button
+                  onClick={() => {
+                    revealCells([...currentWord]);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Reveal word
+                </button>
+                <button
+                  onClick={() => {
+                    revealCells(allOpenCells);
+                    setMenuOpen(false);
+                  }}
+                >
+                  Reveal puzzle
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {isSolved && (
+        <div className={styles.banner}>🎉 Solved in {fmt(seconds)}!</div>
+      )}
+
+      <div className={styles.main}>
+        <div className={styles.boardCol}>
+          <div className={styles.clueBar}>
+            <button
+              className={styles.clueBarArrow}
+              onClick={() => {
+                const mv = moveClue(idx, cell, dir, -1);
+                setCell(mv.cell);
+                setDir(mv.dir);
+              }}
+              aria-label="Previous clue"
+            >
+              ‹
+            </button>
+            <span className={styles.clueBarNum}>
+              {currentClue
+                ? `${currentClue.number}${dir === "across" ? "A" : "D"}`
+                : ""}
+            </span>
+            <span>{currentClue?.clue}</span>
+            <button
+              className={styles.clueBarArrow}
+              style={{ marginLeft: "auto" }}
+              onClick={() => {
+                const mv = moveClue(idx, cell, dir, 1);
+                setCell(mv.cell);
+                setDir(mv.dir);
+              }}
+              aria-label="Next clue"
+            >
+              ›
+            </button>
+          </div>
+
+          <div className={styles.gridOuter}>
+            <div
+              ref={boardRef}
+              className={styles.grid}
+              tabIndex={0}
+              onKeyDown={onKeyDown}
+              style={
+                {
+                  gridTemplateColumns: `repeat(${puzzle.width}, 1fr)`,
+                  ["--aspect" as string]: `${puzzle.width} / ${puzzle.height}`,
+                  ["--cursor-color" as string]: localColor.accent,
+                } as React.CSSProperties
+              }
+            >
+              {puzzle.grid.map((gc, i) => {
+                if (gc.solution === null) {
+                  return (
+                    <div
+                      key={i}
+                      className={`${styles.cell} ${styles.cellBlack}`}
+                    />
+                  );
+                }
+                // Background from local player's word / cell.
+                let bg = "var(--cell-bg)";
+                if (currentWord.has(i)) bg = localColor.wordBg;
+                if (i === cell) bg = localColor.cellBg;
+
+                // Other players' presence (for realtime).
+                const otherOnCell = players.find(
+                  (p) => p.id !== localPlayerId && p.cell === i,
+                );
+
+                const classes = [styles.cell];
+                if (i === cell) classes.push(styles.cursorRing);
+                if (wrong.has(i)) classes.push(styles.wrong);
+                else if (revealed.has(i)) classes.push(styles.revealed);
+
+                return (
+                  <button
+                    key={i}
+                    className={classes.join(" ")}
+                    style={{ background: bg }}
+                    onClick={() => handleCellClick(i)}
+                  >
+                    {gc.number !== null && (
+                      <span className={styles.cellNum}>{gc.number}</span>
+                    )}
+                    {otherOnCell && (
+                      <span
+                        className={styles.otherFlag}
+                        style={{
+                          ["--flag-color" as string]: colorFor(
+                            otherOnCell.colorIndex,
+                          ).accent,
+                        }}
+                      />
+                    )}
+                    {fill[i] ?? ""}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.cluesPanel}>
+          <ClueList
+            title="Across"
+            clues={across}
+            activeNumber={dir === "across" ? currentClue?.number : undefined}
+            accent={localColor.accent}
+            onPick={(firstCell) => selectCell(firstCell, "across")}
+          />
+          <ClueList
+            title="Down"
+            clues={down}
+            activeNumber={dir === "down" ? currentClue?.number : undefined}
+            accent={localColor.accent}
+            onPick={(firstCell) => selectCell(firstCell, "down")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ClueList({
+  title,
+  clues,
+  activeNumber,
+  accent,
+  onPick,
+}: {
+  title: string;
+  clues: Puzzle["clues"];
+  activeNumber?: number;
+  accent: string;
+  onPick: (firstCell: number) => void;
+}) {
+  return (
+    <div className={styles.clueList}>
+      <h2>{title}</h2>
+      <div className={styles.clueScroll}>
+        {clues.map((c) => {
+          const active = c.number === activeNumber;
+          return (
+            <button
+              key={`${c.direction}-${c.number}`}
+              className={`${styles.clueItem} ${active ? styles.clueActive : ""}`}
+              style={
+                active
+                  ? ({ ["--cursor-color" as string]: accent } as React.CSSProperties)
+                  : undefined
+              }
+              onClick={() => onPick(c.cells[0])}
+            >
+              <span className={styles.cnum}>{c.number}</span>
+              <span>{c.clue}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
