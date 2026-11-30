@@ -26,6 +26,7 @@ export interface CrosswordProps {
   /** Shared fill, cell index -> letter. When omitted, state is kept locally. */
   fill?: Record<number, string>;
   onCellInput?: (cell: number, value: string) => void;
+  onCellsInput?: (edits: { cell: number; value: string }[]) => void;
   onPresence?: (cell: number, dir: Direction) => void;
 }
 
@@ -41,6 +42,7 @@ export default function Crossword({
   localPlayerId = "local",
   fill: fillProp,
   onCellInput,
+  onCellsInput,
   onPresence,
 }: CrosswordProps) {
   const idx = useMemo(() => buildIndex(puzzle), [puzzle]);
@@ -234,20 +236,19 @@ export default function Crossword({
 
   const revealCells = useCallback(
     (cells: number[]) => {
-      for (const c of cells) {
-        const sol = puzzle.grid[c].solution;
-        if (sol) {
-          setCellValue(c, sol);
-          clearWrongAt(c);
-        }
-      }
+      const edits = cells
+        .map((c) => ({ cell: c, value: puzzle.grid[c].solution ?? "" }))
+        .filter((e) => e.value);
+      if (onCellsInput) onCellsInput(edits);
+      else for (const e of edits) setCellValue(e.cell, e.value);
+      for (const e of edits) clearWrongAt(e.cell);
       setRevealed((r) => {
         const next = new Set(r);
-        for (const c of cells) if (puzzle.grid[c].solution) next.add(c);
+        for (const e of edits) next.add(e.cell);
         return next;
       });
     },
-    [puzzle, setCellValue, clearWrongAt],
+    [puzzle, onCellsInput, setCellValue, clearWrongAt],
   );
 
   const allOpenCells = useMemo(
@@ -275,6 +276,21 @@ export default function Crossword({
     [idx, cell, dir],
   );
   const currentClue = clueOf(idx, cell, dir);
+
+  // Other players' highlights: their current word (tint) and cursor cell, keyed
+  // by cell index -> their color. Each player's word shows in their own color.
+  const { otherWordColor, otherCursorColor } = useMemo(() => {
+    const word: Record<number, number> = {};
+    const cursor: Record<number, number> = {};
+    for (const p of players) {
+      if (p.id === localPlayerId || p.cell < 0) continue;
+      for (const c of wordCells(idx, p.cell, p.dir)) {
+        if (!(c in word)) word[c] = p.colorIndex;
+      }
+      cursor[p.cell] = p.colorIndex;
+    }
+    return { otherWordColor: word, otherCursorColor: cursor };
+  }, [players, localPlayerId, idx]);
 
   // Map each cell -> highlight contributions from players.
   const across = puzzle.clues.filter((c) => c.direction === "across");
@@ -443,40 +459,39 @@ export default function Crossword({
                     />
                   );
                 }
-                // Background from local player's word / cell.
-                let bg = "var(--cell-bg)";
-                if (currentWord.has(i)) bg = localColor.wordBg;
-                if (i === cell) bg = localColor.cellBg;
+                const isLocalCursor = i === cell;
+                const inLocalWord = currentWord.has(i);
+                const otherWord = otherWordColor[i];
+                const otherCur = otherCursorColor[i];
 
-                // Other players' presence (for realtime).
-                const otherOnCell = players.find(
-                  (p) => p.id !== localPlayerId && p.cell === i,
-                );
+                // Background priority: local cursor > other cursor >
+                // local word > other word. Each player's word tints in their hue.
+                let bg = "var(--cell-bg)";
+                if (otherWord !== undefined) bg = colorFor(otherWord).wordBg;
+                if (inLocalWord) bg = localColor.wordBg;
+                if (otherCur !== undefined) bg = colorFor(otherCur).cellBg;
+                if (isLocalCursor) bg = localColor.cellBg;
 
                 const classes = [styles.cell];
-                if (i === cell) classes.push(styles.cursorRing);
+                if (isLocalCursor) classes.push(styles.cursorRing);
                 if (wrong.has(i)) classes.push(styles.wrong);
                 else if (revealed.has(i)) classes.push(styles.revealed);
+
+                // Another player's cursor gets a ring in their color.
+                const cellStyle: React.CSSProperties = { background: bg };
+                if (!isLocalCursor && otherCur !== undefined) {
+                  cellStyle.boxShadow = `inset 0 0 0 3px ${colorFor(otherCur).accent}`;
+                }
 
                 return (
                   <button
                     key={i}
                     className={classes.join(" ")}
-                    style={{ background: bg }}
+                    style={cellStyle}
                     onClick={() => handleCellClick(i)}
                   >
                     {gc.number !== null && (
                       <span className={styles.cellNum}>{gc.number}</span>
-                    )}
-                    {otherOnCell && (
-                      <span
-                        className={styles.otherFlag}
-                        style={{
-                          ["--flag-color" as string]: colorFor(
-                            otherOnCell.colorIndex,
-                          ).accent,
-                        }}
-                      />
                     )}
                     {fill[i] ?? ""}
                   </button>

@@ -1,0 +1,69 @@
+.wrap {
+  min-height: 80vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 36px;
+  width: 100%;
+  max-width: 460px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
+  text-align: center;
+}
+.brand {
+  font-size: 1.7rem;
+  margin: 0 0 8px;
+}
+.tagline {
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  margin: 0 0 24px;
+}
+.today {
+  background: var(--chip-bg);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.todayLabel {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.todayTitle {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.todayMeta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 2px;
+}
+.primary {
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  padding: 12px 20px;
+  border-radius: 12px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  width: 100%;
+}
+.primary:hover {
+  background: #1d4ed8;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: 12px 0 0;
+}

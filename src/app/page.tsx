@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import Crossword from "@/components/Crossword";
+import Landing from "@/components/Landing";
 import {
   fetchUsaTodayPuzzle,
   isoMinusDays,
@@ -7,7 +7,6 @@ import {
 } from "@/lib/crossword/fetchUsaToday";
 
 export default async function Home() {
-  // "Today" is per-request, so render dynamically (Next 16 cacheComponents).
   await connection();
 
   // Today's puzzle may not be posted yet; fall back a day or two.
@@ -26,5 +25,5 @@ export default async function Home() {
     );
   }
 
-  return <Crossword key={puzzle.id} puzzle={puzzle} />;
+  return <Landing iso={iso} title={puzzle.title} author={puzzle.author} />;
 }
