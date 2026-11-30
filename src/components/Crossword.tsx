@@ -428,6 +428,7 @@ export default function Crossword({
               style={
                 {
                   gridTemplateColumns: `repeat(${puzzle.width}, 1fr)`,
+                  gridTemplateRows: `repeat(${puzzle.height}, 1fr)`,
                   ["--aspect" as string]: `${puzzle.width} / ${puzzle.height}`,
                   ["--cursor-color" as string]: localColor.accent,
                 } as React.CSSProperties
