@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { makeRoomCode } from "@/lib/crossword/identity";
+import Calendar from "./Calendar";
 import styles from "./Landing.module.css";
 
 export default function Landing({
@@ -43,6 +44,11 @@ export default function Landing({
           You&apos;ll get an invite link to send to whoever you&apos;re playing
           with.
         </p>
+
+        <div className={styles.divider}>
+          <span>or pick another day</span>
+        </div>
+        <Calendar />
       </div>
     </div>
   );

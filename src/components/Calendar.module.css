@@ -1,0 +1,71 @@
+.cal {
+  margin-top: 8px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.monthLabel {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.navBtn {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: inherit;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+}
+.navBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.dow {
+  text-align: center;
+  font-size: 0.68rem;
+  color: var(--muted);
+  padding-bottom: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.day {
+  aspect-ratio: 1;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: inherit;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.day:hover {
+  background: var(--active-clue-bg);
+  border-color: #2563eb;
+}
+.empty {
+  visibility: hidden;
+}
+.disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+.today {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+  font-weight: 700;
+}
