@@ -91,6 +91,21 @@ export default function Crossword({
   // Check / reveal state.
   const [wrong, setWrong] = useState<Set<number>>(new Set());
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  // Autocheck mode: when on, every incorrect letter is flagged live as it's
+  // typed. Revealed cells are always correct, so they're never flagged.
+  const [autocheck, setAutocheck] = useState(false);
+
+  // Cells to render as wrong: the live mismatch set when autocheck is on,
+  // plus any cells flagged by a one-shot Check.
+  const wrongCells = useMemo(() => {
+    if (!autocheck) return wrong;
+    const s = new Set(wrong);
+    for (let i = 0; i < puzzle.grid.length; i++) {
+      const sol = puzzle.grid[i].solution;
+      if (sol && fill[i] && fill[i] !== sol) s.add(i);
+    }
+    return s;
+  }, [autocheck, wrong, fill, puzzle]);
 
   // Timer.
   const [seconds, setSeconds] = useState(0);
@@ -359,13 +374,30 @@ export default function Crossword({
           </div>
           <div className={styles.menuWrap} ref={menuRef}>
             <button
-              className={styles.btn}
+              className={`${styles.btn} ${autocheck ? styles.btnActive : ""}`}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              Check ▾
+              {autocheck ? "Check ✓" : "Check ▾"}
             </button>
             {menuOpen && (
               <div className={styles.menu}>
+                <button
+                  className={styles.menuToggle}
+                  onClick={() => {
+                    setAutocheck((a) => !a);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>Autocheck errors</span>
+                  <span
+                    className={`${styles.toggleState} ${
+                      autocheck ? styles.toggleOn : ""
+                    }`}
+                  >
+                    {autocheck ? "On" : "Off"}
+                  </span>
+                </button>
+                <div className={styles.menuSep} />
                 <button
                   onClick={() => {
                     checkCells([cell]);
@@ -509,7 +541,7 @@ export default function Crossword({
 
                 const classes = [styles.cell];
                 if (isLocalCursor) classes.push(styles.cursorRing);
-                if (wrong.has(i)) classes.push(styles.wrong);
+                if (wrongCells.has(i)) classes.push(styles.wrong);
                 else if (revealed.has(i)) classes.push(styles.revealed);
 
                 // Another player's cursor gets a ring in their color.

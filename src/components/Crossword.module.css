@@ -87,6 +87,28 @@
   background: var(--border);
   margin: 4px 2px;
 }
+.menuToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.toggleState {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--muted);
+}
+.toggleOn {
+  background: #dc2626;
+  color: #fff;
+}
+.btnActive {
+  border-color: #dc2626;
+  color: #dc2626;
+}
 
 .players {
   display: flex;
