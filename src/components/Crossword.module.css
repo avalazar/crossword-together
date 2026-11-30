@@ -148,8 +148,26 @@
 }
 
 .gridOuter {
+  position: relative;
   width: min(92vw, 560px);
   align-self: center;
+}
+/* Off-screen keyboard target: invisible but focusable, so tapping a cell can
+   summon the mobile soft keyboard. font-size:16px avoids iOS focus zoom. */
+.hiddenInput {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  font-size: 16px;
+  opacity: 0;
+  background: transparent;
+  caret-color: transparent;
+  color: transparent;
 }
 .grid {
   display: grid;

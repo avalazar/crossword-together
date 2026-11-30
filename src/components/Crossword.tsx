@@ -175,13 +175,25 @@ export default function Crossword({
     }
   }, [cell, dir, fill, idx, setCellValue, clearWrongAt]);
 
+  // Letters arrive through the input's change event (below), which is the only
+  // reliable source on Android soft keyboards. Keydown handles navigation and
+  // editing keys, which fire consistently everywhere.
+  const onInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const typed = e.currentTarget.value;
+      // Keep the input empty so autocorrect/suggestions have nothing to latch
+      // onto and each keystroke is handled on its own.
+      e.currentTarget.value = "";
+      const letters = typed.toUpperCase().match(/[A-Z]/g);
+      if (letters) for (const ch of letters) typeLetter(ch);
+    },
+    [typeLetter],
+  );
+
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const k = e.key;
-      if (/^[a-zA-Z]$/.test(k)) {
-        e.preventDefault();
-        typeLetter(k);
-      } else if (k === "Backspace") {
+      if (k === "Backspace") {
         e.preventDefault();
         backspace();
       } else if (k === "Delete") {
@@ -215,7 +227,7 @@ export default function Crossword({
         setDir(mv.dir);
       }
     },
-    [backspace, cell, clearWrongAt, dir, idx, setCellValue, typeLetter],
+    [backspace, cell, clearWrongAt, dir, idx, setCellValue],
   );
 
   // --- Check / reveal actions ---
@@ -296,9 +308,21 @@ export default function Crossword({
   const across = puzzle.clues.filter((c) => c.direction === "across");
   const down = puzzle.clues.filter((c) => c.direction === "down");
 
-  const boardRef = useRef<HTMLDivElement>(null);
+  // A single hidden input is the keyboard target. Focusing it summons the
+  // soft keyboard on touch devices; on desktop it captures typing directly.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusInput = useCallback(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
-    boardRef.current?.focus();
+    // Auto-focus for typing on devices with a real pointer (desktop), but not
+    // on touch devices, where it would pop the on-screen keyboard on load.
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: fine)").matches
+    ) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
   }, []);
 
   return (
@@ -436,11 +460,22 @@ export default function Crossword({
           </div>
 
           <div className={styles.gridOuter}>
-            <div
-              ref={boardRef}
-              className={styles.grid}
-              tabIndex={0}
+            <input
+              ref={inputRef}
+              className={styles.hiddenInput}
+              type="text"
+              inputMode="text"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              tabIndex={-1}
+              aria-label="Type crossword letters"
+              onChange={onInputChange}
               onKeyDown={onKeyDown}
+            />
+            <div
+              className={styles.grid}
               style={
                 {
                   gridTemplateColumns: `repeat(${puzzle.width}, 1fr)`,
@@ -488,7 +523,13 @@ export default function Crossword({
                     key={i}
                     className={classes.join(" ")}
                     style={cellStyle}
-                    onClick={() => handleCellClick(i)}
+                    // Keep focus on the hidden input (don't let the button grab
+                    // it) so the keyboard stays up on desktop.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      handleCellClick(i);
+                      focusInput();
+                    }}
                   >
                     {gc.number !== null && (
                       <span className={styles.cellNum}>{gc.number}</span>
