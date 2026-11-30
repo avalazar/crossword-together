@@ -331,6 +331,11 @@
   background: var(--active-clue-bg);
   border-left-color: var(--cursor-color, #2563eb);
 }
+/* A clue referenced by the active clue (e.g. "see 21-Down"). */
+.clueRef {
+  background: rgba(245, 158, 11, 0.16);
+  border-left-color: #f59e0b;
+}
 
 .banner {
   background: var(--success-bg);

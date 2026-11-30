@@ -304,6 +304,26 @@ export default function Crossword({
   );
   const currentClue = clueOf(idx, cell, dir);
 
+  // Clue cross-references: when the active clue mentions another clue by number
+  // and direction (e.g. "21-Down", "see 3 Across"), highlight that clue in the
+  // list. Keyed as `${direction}-${number}`.
+  const referencedKeys = useMemo(() => {
+    const set = new Set<string>();
+    if (!currentClue) return set;
+    const re = /(\d+)[-–\s]?(across|down)\b/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(currentClue.clue)) !== null) {
+      const num = parseInt(m[1], 10);
+      const d = m[2].toLowerCase() === "across" ? "across" : "down";
+      const key = `${d}-${num}`;
+      // Don't flag the active clue itself.
+      if (!(num === currentClue.number && d === currentClue.direction)) {
+        set.add(key);
+      }
+    }
+    return set;
+  }, [currentClue]);
+
   // Other players' highlights: their current word (tint) and cursor cell, keyed
   // by cell index -> their color. Each player's word shows in their own color.
   const { otherWordColor, otherCursorColor } = useMemo(() => {
@@ -580,6 +600,7 @@ export default function Crossword({
             clues={across}
             activeNumber={dir === "across" ? currentClue?.number : undefined}
             accent={localColor.accent}
+            refKeys={referencedKeys}
             onPick={(firstCell) => selectCell(firstCell, "across")}
           />
           <ClueList
@@ -587,6 +608,7 @@ export default function Crossword({
             clues={down}
             activeNumber={dir === "down" ? currentClue?.number : undefined}
             accent={localColor.accent}
+            refKeys={referencedKeys}
             onPick={(firstCell) => selectCell(firstCell, "down")}
           />
         </div>
@@ -600,24 +622,46 @@ function ClueList({
   clues,
   activeNumber,
   accent,
+  refKeys,
   onPick,
 }: {
   title: string;
   clues: Puzzle["clues"];
   activeNumber?: number;
   accent: string;
+  refKeys: Set<string>;
   onPick: (firstCell: number) => void;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLButtonElement>(null);
+
+  // Keep the active clue in view within its own scroll area (without scrolling
+  // the whole page) whenever the selection changes.
+  useEffect(() => {
+    const el = activeRef.current;
+    const container = scrollRef.current;
+    if (!el || !container) return;
+    const er = el.getBoundingClientRect();
+    const cr = container.getBoundingClientRect();
+    if (er.top < cr.top || er.bottom > cr.bottom) {
+      container.scrollTop += er.top - cr.top - (cr.height - er.height) / 2;
+    }
+  }, [activeNumber]);
+
   return (
     <div className={styles.clueList}>
       <h2>{title}</h2>
-      <div className={styles.clueScroll}>
+      <div className={styles.clueScroll} ref={scrollRef}>
         {clues.map((c) => {
           const active = c.number === activeNumber;
+          const isRef = refKeys.has(`${c.direction}-${c.number}`);
           return (
             <button
               key={`${c.direction}-${c.number}`}
-              className={`${styles.clueItem} ${active ? styles.clueActive : ""}`}
+              ref={active ? activeRef : undefined}
+              className={`${styles.clueItem} ${active ? styles.clueActive : ""} ${
+                isRef ? styles.clueRef : ""
+              }`}
               style={
                 active
                   ? ({ ["--cursor-color" as string]: accent } as React.CSSProperties)
