@@ -106,3 +106,71 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Play-another picker */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 16px 16px;
+  overflow-y: auto;
+}
+.picker {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+.pickerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pickerHead h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+.close {
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  border: none;
+  background: var(--chip-bg);
+  color: var(--muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--border);
+}
+.pickerHint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 6px 0 18px;
+}
+.pickerDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pickerDivider::before,
+.pickerDivider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}

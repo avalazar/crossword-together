@@ -28,6 +28,8 @@ export interface CrosswordProps {
   onCellInput?: (cell: number, value: string) => void;
   onCellsInput?: (edits: { cell: number; value: string }[]) => void;
   onPresence?: (cell: number, dir: Direction) => void;
+  /** Offer a "play another puzzle" action (e.g. after solving). */
+  onPlayAnother?: () => void;
 }
 
 function fmt(seconds: number): string {
@@ -44,6 +46,7 @@ export default function Crossword({
   onCellInput,
   onCellsInput,
   onPresence,
+  onPlayAnother,
 }: CrosswordProps) {
   const idx = useMemo(() => buildIndex(puzzle), [puzzle]);
 
@@ -474,7 +477,14 @@ export default function Crossword({
       </div>
 
       {isSolved && (
-        <div className={styles.banner}>🎉 Solved in {fmt(seconds)}!</div>
+        <div className={styles.banner}>
+          <span>🎉 Solved in {fmt(seconds)}!</span>
+          {onPlayAnother && (
+            <button className={styles.bannerBtn} onClick={onPlayAnother}>
+              Play another →
+            </button>
+          )}
+        </div>
       )}
 
       <div className={styles.main}>

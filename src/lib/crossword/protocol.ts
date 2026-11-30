@@ -16,7 +16,8 @@ export type ClientMessage =
   | { type: "cell"; cell: number; value: string } // value "" clears
   | { type: "cells"; cells: CellEdit[] } // batch (e.g. reveal)
   | { type: "presence"; cell: number; dir: Direction }
-  | { type: "rename"; name: string };
+  | { type: "rename"; name: string }
+  | { type: "goto"; date: string; room: string }; // play another together
 
 export type ServerMessage =
   | {
@@ -27,7 +28,8 @@ export type ServerMessage =
     }
   | { type: "cell"; cell: number; value: string }
   | { type: "cells"; cells: CellEdit[] }
-  | { type: "players"; players: RoomPlayer[] };
+  | { type: "players"; players: RoomPlayer[] }
+  | { type: "goto"; date: string; room: string }; // everyone moves to a new room
 
 export interface CellEdit {
   cell: number;

@@ -15,7 +15,12 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-export default function Calendar() {
+export default function Calendar({
+  onPick: onPickIso,
+}: {
+  /** If given, called with the chosen ISO date instead of navigating. */
+  onPick?: (iso: string) => void;
+} = {}) {
   const now = new Date();
   const todayY = now.getFullYear();
   const todayM = now.getMonth();
@@ -43,7 +48,8 @@ export default function Calendar() {
 
   const pick = (day: number) => {
     const iso = `${view.y}-${pad(view.m + 1)}-${pad(day)}`;
-    router.push(`/play/${iso}/${makeRoomCode()}`);
+    if (onPickIso) onPickIso(iso);
+    else router.push(`/play/${iso}/${makeRoomCode()}`);
   };
 
   const cells: (number | null)[] = [];

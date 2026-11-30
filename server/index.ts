@@ -112,6 +112,16 @@ export class CrosswordRoom extends Server<Env> {
         this.broadcastPlayers();
         break;
       }
+      case "goto": {
+        // Move everyone in the room (the sender included) to a new puzzle room.
+        const out: ServerMessage = {
+          type: "goto",
+          date: msg.date,
+          room: msg.room,
+        };
+        this.broadcast(JSON.stringify(out));
+        break;
+      }
     }
   }
 

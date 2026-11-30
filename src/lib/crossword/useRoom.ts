@@ -30,17 +30,24 @@ export interface Room {
   sendCell: (cell: number, value: string) => void;
   sendCells: (edits: CellEdit[]) => void;
   sendPresence: (cell: number, dir: Direction) => void;
+  sendGoto: (date: string, room: string) => void;
 }
 
 export function useRoom(
   roomId: string,
   playerId: string,
   name: string,
+  onGoto?: (date: string, room: string) => void,
 ): Room {
   const [fill, setFill] = useState<Record<number, string>>({});
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<PartySocket | null>(null);
+
+  // Keep the latest onGoto in a ref so the socket effect doesn't resubscribe
+  // when the callback identity changes.
+  const onGotoRef = useRef(onGoto);
+  onGotoRef.current = onGoto;
 
   useEffect(() => {
     const socket = new PartySocket({
@@ -78,6 +85,9 @@ export function useRoom(
         case "players":
           setPlayers(msg.players);
           break;
+        case "goto":
+          onGotoRef.current?.(msg.date, msg.room);
+          break;
       }
     };
 
@@ -111,5 +121,17 @@ export function useRoom(
     socketRef.current?.send(JSON.stringify({ type: "presence", cell, dir }));
   }, []);
 
-  return { fill, players, connected, sendCell, sendCells, sendPresence };
+  const sendGoto = useCallback((date: string, room: string) => {
+    socketRef.current?.send(JSON.stringify({ type: "goto", date, room }));
+  }, []);
+
+  return {
+    fill,
+    players,
+    connected,
+    sendCell,
+    sendCells,
+    sendPresence,
+    sendGoto,
+  };
 }

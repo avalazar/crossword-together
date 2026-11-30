@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Puzzle } from "@/lib/crossword/types";
 import { useRoom } from "@/lib/crossword/useRoom";
 import {
   getOrCreatePlayerId,
   getStoredName,
+  makeRoomCode,
   storeName,
 } from "@/lib/crossword/identity";
+import { todayIso } from "@/lib/crossword/fetchUsaToday";
 import { colorFor } from "@/lib/crossword/players";
 import Crossword from "./Crossword";
+import Calendar from "./Calendar";
 import styles from "./PlayRoom.module.css";
 
 export default function PlayRoom({
@@ -87,8 +91,14 @@ function RoomInner({
   name: string;
 }) {
   const [playerId] = useState(getOrCreatePlayerId);
-  const room = useRoom(roomId, playerId, name);
+  const router = useRouter();
+  // When anyone in the room picks a new puzzle, the worker tells every client
+  // to move, so both players land in the same new room together.
+  const room = useRoom(roomId, playerId, name, (date, nextRoom) => {
+    router.push(`/play/${date}/${nextRoom}`);
+  });
   const [copied, setCopied] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const copyLink = async () => {
     try {
@@ -98,6 +108,15 @@ function RoomInner({
     } catch {
       /* ignore */
     }
+  };
+
+  // Start a new shared puzzle. If connected, route everyone through the worker;
+  // otherwise just move this browser.
+  const playPuzzle = (iso: string) => {
+    setPickerOpen(false);
+    const code = makeRoomCode();
+    if (room.connected) room.sendGoto(iso, code);
+    else router.push(`/play/${iso}/${code}`);
   };
 
   return (
@@ -124,6 +143,9 @@ function RoomInner({
           </span>
         ))}
         <span className={styles.spacer} />
+        <button className={styles.btn} onClick={() => setPickerOpen(true)}>
+          Play another
+        </button>
         <div className={styles.invite}>
           <span className={styles.link}>{shareHref()}</span>
           <button className={styles.btn} onClick={copyLink}>
@@ -140,7 +162,47 @@ function RoomInner({
         onCellInput={room.sendCell}
         onCellsInput={room.sendCells}
         onPresence={room.sendPresence}
+        onPlayAnother={() => setPickerOpen(true)}
       />
+
+      {pickerOpen && (
+        <div
+          className={styles.overlay}
+          onClick={() => setPickerOpen(false)}
+          role="presentation"
+        >
+          <div
+            className={styles.picker}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="Pick another puzzle"
+          >
+            <div className={styles.pickerHead}>
+              <h2>Play another</h2>
+              <button
+                className={styles.close}
+                onClick={() => setPickerOpen(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            <p className={styles.pickerHint}>
+              Pick a puzzle — you&apos;ll both jump into it together.
+            </p>
+            <button
+              className={styles.primary}
+              onClick={() => playPuzzle(todayIso())}
+            >
+              Today&apos;s puzzle →
+            </button>
+            <div className={styles.pickerDivider}>
+              <span>or pick a day</span>
+            </div>
+            <Calendar onPick={playPuzzle} />
+          </div>
+        </div>
+      )}
     </>
   );
 }
