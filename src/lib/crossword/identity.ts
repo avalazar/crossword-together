@@ -4,6 +4,7 @@
 
 const ID_KEY = "cw-player-id";
 const NAME_KEY = "cw-name";
+const SOLVED_KEY = "cw-solved";
 
 export function getOrCreatePlayerId(): string {
   if (typeof window === "undefined") return "ssr";
@@ -31,6 +32,29 @@ export function getStoredName(): string | null {
 export function storeName(name: string): void {
   try {
     localStorage.setItem(NAME_KEY, name);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** ISO dates (YYYY-MM-DD) whose puzzle this browser has solved. */
+export function getSolvedDates(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = localStorage.getItem(SOLVED_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? (arr as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markSolved(iso: string): void {
+  try {
+    const dates = getSolvedDates();
+    if (dates.has(iso)) return;
+    dates.add(iso);
+    localStorage.setItem(SOLVED_KEY, JSON.stringify([...dates]));
   } catch {
     /* ignore */
   }

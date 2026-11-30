@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { makeRoomCode } from "@/lib/crossword/identity";
+import { getSolvedDates, makeRoomCode } from "@/lib/crossword/identity";
 import styles from "./Calendar.module.css";
 
 const MONTHS = [
@@ -28,6 +28,14 @@ export default function Calendar({
 
   const [view, setView] = useState({ y: todayY, m: todayM });
   const router = useRouter();
+
+  // Solved dates live in localStorage (client-only); read after mount to avoid
+  // a hydration mismatch. Crosses appear once mounted.
+  const [solved, setSolved] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSolved(getSolvedDates());
+  }, []);
 
   const firstWeekday = new Date(view.y, view.m, 1).getDay();
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
@@ -85,13 +93,16 @@ export default function Calendar({
           const future = isFuture(day);
           const isToday =
             view.y === todayY && view.m === todayM && day === todayD;
+          const iso = `${view.y}-${pad(view.m + 1)}-${pad(day)}`;
+          const done = solved.has(iso);
           return (
             <button
               key={i}
               className={`${styles.day} ${future ? styles.disabled : ""} ${
                 isToday ? styles.today : ""
-              }`}
+              } ${done ? styles.done : ""}`}
               disabled={future}
+              title={done ? "Solved — play again" : undefined}
               onClick={() => pick(day)}
             >
               {day}

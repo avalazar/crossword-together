@@ -8,6 +8,7 @@ import {
   getOrCreatePlayerId,
   getStoredName,
   makeRoomCode,
+  markSolved,
   storeName,
 } from "@/lib/crossword/identity";
 import { todayIso } from "@/lib/crossword/fetchUsaToday";
@@ -163,6 +164,7 @@ function RoomInner({
         onCellsInput={room.sendCells}
         onPresence={room.sendPresence}
         onPlayAnother={() => setPickerOpen(true)}
+        onSolved={markSolved}
       />
 
       {pickerOpen && (

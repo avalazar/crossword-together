@@ -30,6 +30,8 @@ export interface CrosswordProps {
   onPresence?: (cell: number, dir: Direction) => void;
   /** Offer a "play another puzzle" action (e.g. after solving). */
   onPlayAnother?: () => void;
+  /** Called with the puzzle date once the grid is fully & correctly filled. */
+  onSolved?: (date: string) => void;
 }
 
 function fmt(seconds: number): string {
@@ -47,6 +49,7 @@ export default function Crossword({
   onCellsInput,
   onPresence,
   onPlayAnother,
+  onSolved,
 }: CrosswordProps) {
   const idx = useMemo(() => buildIndex(puzzle), [puzzle]);
 
@@ -130,6 +133,16 @@ export default function Crossword({
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [timerActive]);
+
+  // Report the solve once per puzzle (the component remounts per puzzle via
+  // key={puzzle.id}, re-arming this).
+  const solvedNotified = useRef(false);
+  useEffect(() => {
+    if (isSolved && !solvedNotified.current) {
+      solvedNotified.current = true;
+      onSolved?.(puzzle.date);
+    }
+  }, [isSolved, onSolved, puzzle.date]);
 
   const ensureRunning = useCallback(() => {
     setRunning(true);
